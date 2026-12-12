@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kao simulator</title>
+<meta name="description" content="An interactive simulator of Kao, a cat-head desk robot whose face is kaomoji text on a small screen. Pat its head, make a loud or steady sound, run the clock into the night or start the showcase, and watch the 3D model turn, nod and move its ears while the face changes. A live readout shows servo angles, the microphone state and the behavior rules, like a firmware state machine you can play with.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#E9E6EF,#141216);--panel:light-dark(#FFFFFF,#1E1B24);--ink:light-dark(#141216,#F1EEF6);--muted:light-dark(#4A4552,#B5AEC2);--line:light-dark(#D5CFDF,#34303D);--soft:light-dark(#EFEAF8,#2A2534);--accent:light-dark(#7A4FD0,#9C7BE2);--accent-ink:light-dark(#5B37A6,#C9B5F7);--on-accent:#FFFFFF;--warn:light-dark(#B4381F,#F08A6E)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 'M PLUS Rounded 1c',system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font-size:clamp(32px,4vw,44px);line-height:1.05;margin:0;font-weight:800;letter-spacing:-0.02em}
+h2{font-size:22px;line-height:1.2;margin:0;font-weight:800}
+p{margin:0}
+.intro{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 32px;margin-bottom:20px}
+.intro p{max-width:62ch;color:var(--muted)}
+.main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.view{position:relative;height:min(80vh,760px);min-height:420px;border-radius:24px;overflow:hidden;background:light-dark(#E2DEEA,#1A1820)}
+@media(max-width:900px){.view{height:auto;aspect-ratio:1/1;min-height:0}}
+@media(max-width:600px){.view{aspect-ratio:auto;display:flex;flex-direction:column}.view canvas{height:auto;aspect-ratio:1/1}.view .ways{position:static;padding:0 12px 12px}.view .ways button{min-height:40px;font-size:14px}}
+.view canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+.view canvas.dragging{cursor:grabbing}
+.view .msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted)}
+.view .hint{position:absolute;left:16px;top:14px;font-size:14px;color:var(--muted);pointer-events:none}
+.ways{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px}
+.ways button{display:flex;align-items:center;gap:8px;padding:0 14px 0 8px;min-height:44px;border-radius:22px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.ways button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.ways i{display:inline-flex;width:28px;height:28px;border-radius:50%;overflow:hidden;border:1px solid var(--line)}
+.ways i b{flex:1}
+.side{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border-radius:20px;padding:18px}
+.bezel{background:#0F0E13;border-radius:18px;padding:10px;border:3px solid var(--accent)}
+#face{display:block;width:100%;aspect-ratio:3/2;border-radius:8px;background:#000}
+.state{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:14px}
+.state span{font-family:'BIZ UDGothic',monospace;font-weight:700;color:var(--accent-ink);font-size:18px;white-space:nowrap}
+#desc{margin-top:4px;color:var(--muted);min-height:3.1em}
+.pads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+button.act{min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;font-size:16px;cursor:pointer;padding:6px 12px;line-height:1.2;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button.act small{display:block;font-weight:500;font-size:13px;color:var(--muted)}
+button.act.main-act{grid-column:1/-1;background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.act.main-act small{color:var(--on-accent);opacity:.85}
+button.act.main-act.held{filter:brightness(.85)}
+button.act[aria-pressed=true]{background:var(--soft);border-color:var(--accent);color:var(--accent-ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.clock{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#time{font-family:'BIZ UDGothic',monospace;font-size:36px;font-weight:700;line-height:1}
+#night{font-size:14px;font-weight:700;color:var(--accent-ink);background:var(--soft);border-radius:12px;padding:2px 10px}
+input[type=range]{width:100%;accent-color:var(--accent);height:44px;margin:0}
+.seg{display:flex;gap:6px}
+.seg button{min-width:52px;min-height:40px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;margin-top:6px}
+.set label{display:flex;flex-direction:column;font-size:14px;color:var(--muted)}
+.set input[type=time]{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);padding:0 10px}
+.rows{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:4.2em minmax(0,1fr) 3.6em 4.6em;align-items:center;gap:10px;font-size:15px}
+.row b{font-weight:700}
+.bar{position:relative;height:10px;border-radius:5px;background:var(--soft)}
+.bar .zero{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--line)}
+.bar .tgt{position:absolute;top:-4px;width:2px;height:18px;background:var(--muted);opacity:.5;transform:translateX(-1px)}
+.bar .pos{position:absolute;top:-4px;width:18px;height:18px;border-radius:50%;background:var(--accent);transform:translateX(-9px)}
+.row .val{text-align:right;font-family:'BIZ UDGothic',monospace;font-weight:700}
+.row .st{font-size:13px;color:var(--muted);text-align:right}
+.mic{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:15px}
+.mic .muted{color:var(--warn);font-weight:700}
+#event{min-height:1.5em;font-size:14px;color:var(--warn);margin-top:6px}
+.timers{font-size:14px;color:var(--muted);margin-top:4px}
+.faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:14px}
+.faces div{background:var(--panel);border:2px solid transparent;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.faces div.on{border-color:var(--accent);background:var(--soft)}
+.faces span{font-family:'BIZ UDGothic',monospace;font-weight:700;font-size:20px;white-space:nowrap}
+.faces small{font-size:14px;color:var(--muted)}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px 28px;margin-top:14px}
+.rules div{border-top:2px solid var(--ink);padding-top:10px}
+.rules b{display:block;font-size:16px}
+.rules p{font-size:15px;color:var(--muted)}
+.foot{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+<div class="wrap intro">
+<h1>Kao simulator</h1>
+<p>Kao is a cat-head desk robot whose face is kaomoji text on a 3.5-inch screen. This page runs its behavior rules the way its ESP32 firmware will: pat its head, make a noise, or move the clock into the night.</p>
+</div>
+</header>
+
+<main class="band" style="padding-top:0">
+<div class="wrap main">
+<div class="view" id="view">
+<div class="msg" id="msg">Loading the 3D model…</div>
+<div class="hint">Drag to turn · scroll to zoom · click the head to pat</div>
+<div class="ways" id="ways" aria-label="Colorway"></div>
+</div>
+
+<div class="side">
+<section class="card" aria-label="Screen">
+<div class="bezel"><canvas id="face" width="480" height="320" aria-label="Kao's face"></canvas></div>
+<div class="state"><h2 id="state" aria-live="polite">Powering on</h2><span id="faceText"></span></div>
+<p id="desc"></p>
+</section>
+
+<section class="card pads" aria-label="Inputs">
+<button class="act main-act" id="pat" type="button">Pat the head<small>Hold for a long pat</small></button>
+<button class="act" id="loud" type="button">Loud sound<small>A clap or a door</small></button>
+<button class="act" id="steady" type="button" aria-pressed="false">Steady sound<small>A hum, on or off</small></button>
+<button class="act" id="show" type="button" aria-pressed="false">Showcase<small>The demo routine</small></button>
+<button class="act" id="power" type="button" aria-pressed="true">Power<small>On</small></button>
+</section>
+
+<section class="card" aria-label="Clock and settings">
+<div class="clock"><span id="time">--:--</span><span id="night" hidden>Night hours</span>
+<div class="seg" role="group" aria-label="Clock speed" id="speeds"></div></div>
+<input type="range" id="clock" min="0" max="1439" step="1" aria-label="Time of day">
+<div class="set">
+<label>Screen brightness<input type="range" id="bright" min="20" max="100" step="5"></label>
+<label>Sound threshold<input type="range" id="thresh" min="20" max="100" step="5"></label>
+<label>Night from<input type="time" id="nfrom" step="60"></label>
+<label>Night until<input type="time" id="nto" step="60"></label>
+</div>
+</section>
+
+<section class="card" aria-label="Servos and microphone">
+<div class="rows" id="rows"></div>
+<div class="mic"><span>Microphone <span id="mic">listening</span></span><span id="att"></span></div>
+<p class="timers" id="timers"></p>
+<p id="event" aria-live="polite"></p>
+</section>
+</div>
+</div>
+</main>
+
+<section class="band" style="padding-top:0">
+<div class="wrap">
+<h2>Faces</h2>
+<div class="faces" id="faces"></div>
+</div>
+</section>
+
+<section class="band" style="padding-top:8px">
+<div class="wrap">
+<h2>The rules it runs</h2>
+<div class="rules" id="rules"></div>
+<p class="foot" style="margin-top:20px">Geometry: Fusion 360 model v1.4, 180 × 266 × 166 mm. Faces set in BIZ UDGothic, as on the robot. The behavior engine is one tick every 20 ms, the same loop the firmware will run.</p>
+</div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script type="module">
+import { CFG, FACES, createKao } from './engine.js';
+{
+const $ = (s) => document.querySelector(s);
+const pad = (n) => String(Math.floor(n)).padStart(2, '0');
+const hm = (m) => pad(m / 60) + ':' + pad(m % 60);
+const toMin = (v) => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
+
+// ---- saved conveniences: colorway and settings
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('kao-sim') || '{}'); } catch (e) {}
+const settings = { ...CFG.settings, ...(saved.settings || {}) };
+let colorway = saved.colorway || 'cream-black';
+const save = () => { try { localStorage.setItem('kao-sim', JSON.stringify({ colorway, settings })); } catch (e) {} };
+
+// ---- engine and inputs
+const kao = createKao({ seed: (Date.now() % 1e9) | 0 });
+const inp = { pat: false, loud: false, steady: false, showcase: false, power: false, settings: { ...settings } };
+const now = new Date();
+let total = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;   // clock in minutes, starts at your local time
+let speed = 1, out = null, eventText = '', eventUntil = 0, dragClock = false, patTap = false;   // patTap: a press shorter than a frame still counts
+
+// ---- face drawing (480 x 320, white on black), the same motions as the screen GIFs
+const face = $('#face'), fx = face.getContext('2d');
+const FONT = '"BIZ UDGothic", "MS Gothic", monospace';
+document.fonts?.load(`700 64px "BIZ UDGothic"`, Object.values(FACES).join('') + 'ノzZ?').catch(() => {});
+function drawFace(o) {
+  fx.fillStyle = '#000'; fx.fillRect(0, 0, 480, 320);
+  if (!o || o.bright <= 0) return;
+  const t = o.faceMs / 1000, p = (t % 3) / 3, TAU = Math.PI * 2;
+  let text = o.face, dx = 0, dy = 0, b = 1;
+  const extra = [];
+  switch (o.faceKey) {
+    case 'startled': { const k = Math.max(0, 1 - t / 0.75); dx = 6 * k * Math.sin(t * 60); dy = -14 * k; break; }
+    case 'listening': text = (t % 1.2) < 0.6 ? '( ・ω・)' : '(・ω・ )'; break;
+    case 'curious': text = FACES.idle; dx = -22; dy = 3 * Math.sin(TAU * p); extra.push(['?', 418, 150 - 14 * Math.abs(Math.sin(TAU * p)), 1, 64]); break;
+    case 'happy': dy = -12 * Math.abs(Math.sin(TAU * p * 2)); break;
+    case 'content': dy = 3 * Math.sin(TAU * p); b = 0.9 + 0.1 * Math.sin(TAU * p); break;
+    case 'sad': dx = 1.2 * Math.sin(t * 40); dy = 6 + 4 * Math.sin(TAU * p); break;
+    case 'sleepy': dy = 4 * Math.sin(TAU * p); [...'zzZ'].forEach((c, k) => { const q = (p + k / 3) % 1; extra.push([c, 378 + 24 * k, 112 - 28 * k - 18 * q, 1 - q, 30]); }); break;
+    case 'hello': text = Math.floor(t * 2) % 2 ? '(・ω・)ノ' : '(・ω・)ﾉ'; break;
+    case 'tired': dx = 5 * Math.sin(TAU * p); extra.push(['drop', 120 + 5 * Math.sin(TAU * p), 118 + 40 * p, 1 - p * p]); break;
+    case 'lonely': dy = 8 * (0.5 - 0.5 * Math.cos(TAU * p)); b = 0.8; break;
+  }
+  const v = Math.round(255 * Math.min(1, o.bright * b));
+  fx.textAlign = 'center'; fx.textBaseline = 'middle';
+  fx.fillStyle = `rgb(${v},${v},${v})`;
+  fx.font = `700 64px ${FONT}`;
+  fx.fillText(text, 240 + dx, 160 + dy);
+  for (const [c, x, y, a, size] of extra) {
+    const w = Math.round(v * a);
+    fx.fillStyle = `rgb(${w},${w},${w})`;
+    if (c === 'drop') { fx.beginPath(); fx.arc(x, y, 7, 0, TAU); fx.moveTo(x - 6.6, y - 2); fx.lineTo(x + 6.6, y - 2); fx.lineTo(x, y - 18); fx.fill(); }
+    else { fx.font = `700 ${size}px ${FONT}`; fx.fillText(c, x, y); }
+  }
+}
+
+// ---- side panel
+const NAMES = { boot: 'Powering on', idle: 'Idle', startled: 'Startled', listening: 'Listening', curious: 'Curious', happy: 'Happy', content: 'Content', sad: 'Sad', lonely: 'Lonely', tired: 'Tired', sleepy: 'Sleepy', wake: 'Morning', hello: 'Hello', showcase: 'Showcase', manual: 'Servo test', off: 'Off' };
+const DESC = {
+  boot: `The servos attach one at a time, ears, tilt, then pan, ${CFG.attachGapMs} ms apart, so they never all jump at full current.`,
+  idle: 'Looks around slowly and blinks every 3 to 6 seconds.',
+  startled: 'A loud sound: a quick head turn, the ears flinch and snap back. One microphone can’t tell direction, so Kao reacts rather than aims.',
+  listening: 'Right after a sound: eyes to the side and one ear twitch.',
+  curious: `A steady sound for more than ${CFG.steadyMs / 1000} s: head up and to one side, ears up.`,
+  happy: 'A pat on the head: a quick nod and two ear flicks.',
+  content: `Keep patting: the ears ease down to ${CFG.ears.content}° and the head leans into the hand.`,
+  sad: `No pat for ${CFG.sadMin / 60} hours: ears flat at ${CFG.ears.sad}°, head down. A pat brings it back.`,
+  lonely: `No touch, sound or knob input for ${CFG.lonelyMin} minutes: ears at ${CFG.ears.lonely}°. A pat brings it back.`,
+  tired: `${CFG.tiredReactions} reactions within ${CFG.tiredWindowMs / 60000} minutes. The servos rest for ${CFG.tiredRestMs / 60000} minute; a pat only changes the face.`,
+  sleepy: `Night hours: the screen dims, the ears lower to ${CFG.ears.sleepy}° and the servos rest until morning. Move the clock past the night to wake it.`,
+  wake: 'Night hours are over: a start, then hello.',
+  hello: 'At power-on and every morning: a wave and a look around.',
+  showcase: 'The fixed demo routine, the 17.8 s choreography of the renders, on a loop. A pat or the Showcase button ends it; loud sounds are ignored, since the servos never stop.',
+  manual: 'Servos driven directly, as on the bench.',
+  off: 'Power is off: the servos are released and the screen is dark.',
+};
+const SERVO_ROWS = [['pan', 'Pan'], ['tilt', 'Tilt'], ['ears', 'Ears']];
+$('#rows').innerHTML = SERVO_ROWS.map(([k, n]) => {
+  const [a, b] = CFG.limits[k], z = ((0 - a) / (b - a)) * 100;
+  return `<div class="row"><b>${n}</b><div class="bar" title="${a}° to ${b}°"><span class="zero" style="left:${z}%"></span><span class="tgt" id="t-${k}"></span><span class="pos" id="p-${k}"></span></div><span class="val" id="v-${k}"></span><span class="st" id="s-${k}"></span></div>`;
+}).join('');
+const ORDER = ['idle', 'blink', 'happy', 'content', 'curious', 'startled', 'listening', 'hello', 'sad', 'tired', 'lonely', 'sleepy'];
+const LABEL = { idle: 'Idle', blink: 'Blink', happy: 'Happy', content: 'Content', curious: 'Curious', startled: 'Startled', listening: 'Listening', hello: 'Hello', sad: 'Sad', tired: 'Tired', lonely: 'Lonely', sleepy: 'Sleepy' };
+$('#faces').innerHTML = ORDER.map((k) => `<div id="f-${k}"><span>${FACES[k]}${k === 'sleepy' ? ' zzZ' : ''}</span><small>${LABEL[k]} · ears ${CFG.ears[k] ?? 0}°</small></div>`).join('');
+const RULES = [
+  ['Servo limits', `Pan ±${CFG.limits.pan[1]}°, tilt ±${CFG.limits.tilt[1]}°, ears ${CFG.limits.ears[0]}–${CFG.limits.ears[1]}° from upright to flat. Every target is clamped.`],
+  ['Smooth moves', `1° steps, never faster than the servo: MG996R 0.17 s per 60°, MG90S 0.10 s per 60°. Calm moves run at ${CFG.speed.slow}°/s.`],
+  ['One big move at a time', `A move over ${CFG.bigDeg}° waits ${CFG.staggerMs} ms if another one just started, so two MG996R never draw their start current together.`],
+  ['Deaf while moving', `The loud-sound trigger is muted while any servo moves and for ${CFG.micMuteAfterMs} ms after: the microphone sits next to the servos.`],
+  ['Power-on order', `Ears, tilt, pan, ${CFG.attachGapMs} ms apart, then hello.`],
+  ['Moods over time', `Lonely after ${CFG.lonelyMin} min without any input, sad after ${CFG.sadMin / 60} h without a pat, tired after ${CFG.tiredReactions} reactions in ${CFG.tiredWindowMs / 60000} min.`],
+  ['Night', 'From the clock module, in the hours set with the knob: sleepy face, the screen fades, the servos rest.'],
+];
+$('#rules').innerHTML = RULES.map(([b, p]) => `<div><b>${b}</b><p>${p}</p></div>`).join('');
+
+const cache = new Map();
+const set = (id, prop, v) => { const k = id + prop; if (cache.get(k) === v) return; cache.set(k, v); const el = document.getElementById(id); if (prop === 'text') el.textContent = v; else if (prop === 'hidden') el.hidden = v; else el.style.setProperty(prop, v); };
+let lastFace = null;
+function panel(o) {
+  set('state', 'text', NAMES[o.state] || o.state);
+  set('desc', 'text', DESC[o.state] || '');
+  set('faceText', 'text', o.power ? o.face : '');
+  for (const [k] of SERVO_ROWS) {
+    const [a, b] = CFG.limits[k];
+    set('p-' + k, 'left', ((o.servo[k] - a) / (b - a)) * 100 + '%');
+    set('t-' + k, 'left', ((o.target[k] - a) / (b - a)) * 100 + '%');
+    set('v-' + k, 'text', o.servo[k] + '°');
+    set('s-' + k, 'text', !o.attached[k] ? 'resting' : o.moving[k] ? 'moving' : 'holding');
+  }
+  set('mic', 'text', o.micMuted ? 'muted' : 'listening');
+  const m = document.getElementById('mic'); m.className = o.micMuted ? 'muted' : '';
+  set('att', 'text', o.anyMoving ? 'Servos moving' : 'Servos still');
+  set('timers', 'text', o.power ? `No input for ${Math.max(0, Math.floor(o.quietMin))} min (lonely at ${CFG.lonelyMin}) · no pat for ${Math.max(0, Math.floor(o.unpattedMin))} min (sad at ${CFG.sadMin})` : '');
+  if (o.event) { eventText = o.event; eventUntil = performance.now() + 3500; }
+  set('event', 'text', performance.now() < eventUntil ? eventText : '');
+  const fk = o.power ? (o.faceKey === 'blink' ? 'idle' : o.faceKey) : null;
+  if (fk !== lastFace) { document.getElementById('f-' + lastFace)?.classList.remove('on'); document.getElementById('f-' + fk)?.classList.add('on'); lastFace = fk; }
+  $('#show').setAttribute('aria-pressed', String(o.showcase));
+  $('#power').setAttribute('aria-pressed', String(o.power));
+  set('power-sm', 'text', o.power ? 'On' : 'Off');
+  const d = ((total % 1440) + 1440) % 1440;
+  set('time', 'text', hm(d));
+  set('night', 'hidden', !o.night);
+  if (!dragClock) $('#clock').value = Math.floor(d);
+}
+$('#power').querySelector('small').id = 'power-sm';
+
+// ---- controls
+const patBtn = $('#pat');
+const patOn = (e) => { e.preventDefault?.(); inp.pat = patTap = true; patBtn.classList.add('held'); };
+const patOff = () => { inp.pat = false; patBtn.classList.remove('held'); };
+patBtn.addEventListener('pointerdown', (e) => { patBtn.setPointerCapture?.(e.pointerId); patOn(e); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) patBtn.addEventListener(ev, patOff);
+patBtn.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) patOn(e); });
+patBtn.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') patOff(); });
+patBtn.addEventListener('click', (e) => e.preventDefault());
+$('#loud').addEventListener('click', () => { inp.loud = true; });
+$('#steady').addEventListener('click', (e) => { inp.steady = !inp.steady; e.currentTarget.setAttribute('aria-pressed', String(inp.steady)); });
+$('#show').addEventListener('click', () => { inp.showcase = true; });
+$('#power').addEventListener('click', () => { inp.power = true; });
+$('#speeds').innerHTML = [1, 60, 600].map((s) => `<button type="button" data-s="${s}" aria-pressed="${s === speed}" aria-label="Clock speed ${s} times">${s}×</button>`).join('');
+$('#speeds').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; speed = +b.dataset.s; for (const x of $('#speeds').children) x.setAttribute('aria-pressed', String(x === b)); });
+const clockIn = $('#clock');
+clockIn.addEventListener('input', () => { dragClock = true; total = Math.floor(total / 1440) * 1440 + +clockIn.value; });
+clockIn.addEventListener('change', () => { dragClock = false; });
+const sendSettings = () => { inp.settings = { ...settings }; save(); };
+const bright = $('#bright'), thresh = $('#thresh'), nfrom = $('#nfrom'), nto = $('#nto');
+bright.value = Math.round(settings.bright * 100); thresh.value = Math.round(settings.threshold * 100);
+nfrom.value = hm(settings.nightStart); nto.value = hm(settings.nightEnd);
+bright.addEventListener('input', () => { settings.bright = bright.value / 100; sendSettings(); });
+thresh.addEventListener('input', () => { settings.threshold = thresh.value / 100; sendSettings(); });
+nfrom.addEventListener('change', () => { if (nfrom.value) { settings.nightStart = toMin(nfrom.value); sendSettings(); } });
+nto.addEventListener('change', () => { if (nto.value) { settings.nightEnd = toMin(nto.value); sendSettings(); } });
+
+// ---- 3D view
+const WAYS = [['cream-black', 'Cream and black'], ['black', 'Black'], ['mixed', 'White and purple']];
+let applyColorway = () => {}, pose = () => {}, render3d = () => {};
+async function loadModel() {
+  const res = await fetch('kao-model.json');
+  const size = +res.headers.get('Content-Length') || 0, reader = res.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $('#msg').textContent = `Loading the 3D model… ${Math.round(got / 1024)} KB${size ? ' of ' + Math.round(size / 1024) + ' KB' : ''}`;
+  }
+  return JSON.parse(await new Blob(parts).text());
+}
+async function init3d() {
+  if (!window.THREE) throw new Error('The 3D library did not load.');
+  const view = $('#view');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+  const M = await loadModel();
+  view.prepend(renderer.domElement);
+  $('#msg').remove();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(28, 1, 10, 6000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b2c6, 0.5));
+  const key = new THREE.DirectionalLight(0xffffff, 0.8);
+  key.position.set(260, 620, 420); key.target.position.set(0, 100, -75);
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -260, right: 260, top: 300, bottom: -260, near: 100, far: 1600 });
+  key.shadow.bias = -0.0004; key.shadow.radius = 5;
+  scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight(0xe8e0ff, 0.3); rim.position.set(-400, 300, -500); scene.add(rim);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.ShadowMaterial({ opacity: 0.16 }));
+  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+  const P = M.pivots, sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const holder = (parent, pw, w) => { const g = new THREE.Group(); g.position.set(...sub(w, pw)); parent.add(g); return g; };
+  const root = new THREE.Group(); scene.add(root);
+  const G = { base: root }; G.pan = holder(root, [0, 0, 0], P.pan); G.head = holder(G.pan, P.pan, P.tilt);
+  G.ear_r = holder(G.head, P.tilt, P.ear_r); G.ear_l = holder(G.head, P.tilt, P.ear_l);
+  const W = { base: [0, 0, 0], pan: P.pan, head: P.tilt, ear_r: P.ear_r, ear_l: P.ear_l };
+  const bytes = (s) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+  const srgb = (c) => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255).convertSRGBToLinear();
+  const shells = [];
+  for (const g of M.groups) {
+    const q = new Int16Array(bytes(g.pos)), pos = new Float32Array(q.length);
+    for (let i = 0; i < q.length; i++) pos[i] = q[i] * M.unit;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bytes(g.nor)), 3, true));
+    geo.setIndex(new THREE.BufferAttribute(g.index32 ? new Uint32Array(bytes(g.idx)) : new Uint16Array(bytes(g.idx)), 1));
+    const metal = g.rgb && g.rgb[0] > 150;
+    const mat = new THREE.MeshStandardMaterial({ roughness: metal ? 0.35 : 0.55, metalness: metal ? 0.5 : 0 });
+    if (g.rgb) mat.color = srgb(g.rgb);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...W[g.rig].map((v) => -v));
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    G[g.rig].add(mesh);
+    if (g.role !== null) shells.push([g, mat]);
+  }
+  const tex = new THREE.CanvasTexture(face);
+  tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+  const S = M.screen, scr = new THREE.Mesh(new THREE.PlaneGeometry(S.w, S.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  scr.position.set(...sub([S.x, S.y, S.z], P.tilt)); G.head.add(scr);
+
+  applyColorway = (name) => {
+    const tones = M.colorways[name], two = name.includes('-');
+    for (const [g, mat] of shells) { mat.color = srgb(M.colors[tones[two && g.accent ? 2 : g.role]]); mat.roughness = name === 'black' ? 0.5 : 0.55; }
+  };
+  applyColorway(colorway);
+
+  // camera: drag to orbit, wheel or pinch to zoom, double click to reset, click the head to pat
+  const target = new THREE.Vector3(0, 128, -75);
+  const home = { az: 0.55, el: 0.16, dist: 880 }, cam = { ...home };
+  const place = () => {
+    const c = Math.cos(cam.el);
+    camera.position.set(target.x + cam.dist * c * Math.sin(cam.az), target.y + cam.dist * Math.sin(cam.el), target.z + cam.dist * c * Math.cos(cam.az));
+    camera.lookAt(target);
+  };
+  const el = renderer.domElement, ray = new THREE.Raycaster(), pts = new Map();
+  let drag = null, pinch = 0;
+  const hitHead = (e) => {
+    const r = el.getBoundingClientRect();
+    ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, camera);
+    return ray.intersectObject(G.head, true).length > 0;
+  };
+  el.addEventListener('pointerdown', (e) => {
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; patOff(); return; }
+    if (hitHead(e)) { drag = { pat: true }; inp.pat = patTap = true; el.setPointerCapture(e.pointerId); return; }
+    drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); el.classList.add('dragging');
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); cam.dist = Math.min(1600, Math.max(380, cam.dist * pinch / d)); pinch = d; return; }
+    if (!drag || drag.pat) return;
+    cam.az -= (e.clientX - drag.x) * 0.008; cam.el = Math.min(1.2, Math.max(-0.05, cam.el + (e.clientY - drag.y) * 0.006));
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  const end = (e) => { pts.delete(e.pointerId); if (drag?.pat) inp.pat = false; drag = null; pinch = 0; el.classList.remove('dragging'); };
+  for (const ev of ['pointerup', 'pointercancel']) el.addEventListener(ev, end);
+  el.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.min(1600, Math.max(380, cam.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+  el.addEventListener('dblclick', () => Object.assign(cam, home));
+  el.tabIndex = 0; el.setAttribute('aria-label', '3D view of Kao. Arrow keys turn it.');
+  el.addEventListener('keydown', (e) => {
+    const k = { ArrowLeft: [0.1, 0], ArrowRight: [-0.1, 0], ArrowUp: [0, 0.06], ArrowDown: [0, -0.06] }[e.key];
+    if (k) { e.preventDefault(); cam.az += k[0]; cam.el = Math.min(1.2, Math.max(-0.05, cam.el + k[1])); }
+  });
+  const resize = () => { const w = el.clientWidth, h = el.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(resize); ro.observe(el); resize();
+
+  const rad = THREE.MathUtils.degToRad;
+  pose = (o) => {
+    G.pan.rotation.y = rad(o.servo.pan);
+    G.head.rotation.x = -rad(o.servo.tilt);
+    G.ear_r.rotation.z = -rad(o.servo.ears);
+    G.ear_l.rotation.z = rad(o.servo.ears);
+    tex.needsUpdate = true;
+  };
+  render3d = () => { place(); renderer.render(scene, camera); };
+}
+$('#ways').innerHTML = WAYS.map(([k, n]) => `<button type="button" data-w="${k}" aria-pressed="${k === colorway}"><i aria-hidden="true"></i>${n}</button>`).join('');
+const SW = { 'cream-black': ['#DAC8A0', '#1C1B1F'], black: ['#1C1B1F', '#3A3741'], mixed: ['#F4F3F6', '#7A4FD0'] };
+for (const b of $('#ways').children) b.querySelector('i').innerHTML = SW[b.dataset.w].map((c) => `<b style="background:${c}"></b>`).join('');
+$('#ways').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  colorway = b.dataset.w; save(); applyColorway(colorway);
+  for (const x of $('#ways').children) x.setAttribute('aria-pressed', String(x === b));
+});
+init3d().catch((err) => { const m = $('#msg'); if (m) m.textContent = 'The 3D view could not start here (' + err.message + '). The face, inputs and readout still run.'; });
+
+// ---- main loop: fixed 20 ms engine ticks, drawn once per frame
+let last = performance.now(), acc = 0;
+function frame(t) {
+  acc += Math.min(250, t - last); last = t;
+  while (acc >= CFG.tickMs) {
+    acc -= CFG.tickMs;
+    if (!dragClock) total += (CFG.tickMs / 60000) * speed;
+    out = kao.tick(CFG.tickMs, { ...inp, pat: inp.pat || patTap, clockMin: total });
+    inp.loud = inp.showcase = inp.power = patTap = false; inp.settings = null;
+  }
+  if (out) { drawFace(out); panel(out); pose(out); }
+  render3d();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
