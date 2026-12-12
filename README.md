@@ -13,7 +13,8 @@ Pat its head (click the head or the button, hold for a long pat), make a loud or
 - Moves in 1° steps, never faster than the servo (MG996R 0.17 s per 60°, MG90S 0.10 s per 60°), clamped to pan ±90°, tilt ±20° and ears 0–55° from upright to flat.
 - The loud-sound trigger is muted while any servo moves and for 200 ms after, because the microphone sits next to the servos.
 - At power-on the servos attach one at a time (ears, tilt, pan, 300 ms apart), and two big moves never start at the same instant.
-- Behaviors: idle, startled, listening, curious, happy, content, sad, lonely, tired, sleepy at night, hello in the morning, and a showcase routine. All timings and angles sit in one table (`CFG` in `engine.js`).
+- Behaviors: idle, startled, listening, curious, happy, content, sad, lonely, nap, tired, sleepy at night, hello in the morning, and a showcase routine. All timings and angles sit in one table (`CFG` in `engine.js`).
+- When idle or lonely it plays by itself every few seconds (chases a bug, peekaboo, stretches, hums, flicks its ears, looks for someone). After a loud sound it looks for it with a few glances side to side, since one microphone can't tell direction, then settles near the middle. After 1.5 hours of being lonely it naps, so it is never sad when you come home; a pat wakes it happy.
 
 ## Files
 

@@ -181,15 +181,17 @@ let speed = 1, out = null, eventText = '', eventUntil = 0, dragClock = false, pa
 const face = $('#face'), fx = face.getContext('2d');
 const FONT = '"BIZ UDGothic", "MS Gothic", monospace';
 document.fonts?.load(`700 64px "BIZ UDGothic"`, Object.values(FACES).join('') + 'ノzZ?').catch(() => {});
+let eyeR = true;   // listening: the eyes lead the head, toward where it is turning
 function drawFace(o) {
   fx.fillStyle = '#000'; fx.fillRect(0, 0, 480, 320);
   if (!o || o.bright <= 0) return;
   const t = o.faceMs / 1000, p = (t % 3) / 3, TAU = Math.PI * 2;
   let text = o.face, dx = 0, dy = 0, b = 1;
+  if (o.target.pan !== o.servo.pan) eyeR = o.target.pan > o.servo.pan;   // pan + turns to the viewer's right
   const extra = [];
   switch (o.faceKey) {
     case 'startled': { const k = Math.max(0, 1 - t / 0.75); dx = 6 * k * Math.sin(t * 60); dy = -14 * k; break; }
-    case 'listening': text = (t % 1.2) < 0.6 ? '( ・ω・)' : '(・ω・ )'; break;
+    case 'listening': text = eyeR ? '( ・ω・)' : '(・ω・ )'; break;
     case 'curious': text = FACES.idle; dx = -22; dy = 3 * Math.sin(TAU * p); extra.push(['?', 418, 150 - 14 * Math.abs(Math.sin(TAU * p)), 1, 64]); break;
     case 'happy': dy = -12 * Math.abs(Math.sin(TAU * p * 2)); break;
     case 'content': dy = 3 * Math.sin(TAU * p); b = 0.9 + 0.1 * Math.sin(TAU * p); break;
@@ -213,20 +215,21 @@ function drawFace(o) {
 }
 
 // ---- side panel
-const NAMES = { boot: 'Powering on', idle: 'Idle', startled: 'Startled', listening: 'Listening', curious: 'Curious', happy: 'Happy', content: 'Content', sad: 'Sad', lonely: 'Lonely', tired: 'Tired', sleepy: 'Sleepy', wake: 'Morning', hello: 'Hello', showcase: 'Showcase', manual: 'Servo test', off: 'Off' };
+const NAMES = { boot: 'Powering on', idle: 'Idle', startled: 'Startled', listening: 'Listening', curious: 'Curious', happy: 'Happy', content: 'Content', sad: 'Sad', lonely: 'Lonely', tired: 'Tired', sleepy: 'Sleepy', nap: 'Napping', wake: 'Waking up', hello: 'Hello', showcase: 'Showcase', manual: 'Servo test', off: 'Off' };
 const DESC = {
   boot: `The servos attach one at a time, ears, tilt, then pan, ${CFG.attachGapMs} ms apart, so they never all jump at full current.`,
-  idle: 'Looks around slowly and blinks every 3 to 6 seconds.',
-  startled: 'A loud sound: a quick head turn, the ears flinch and snap back. One microphone can’t tell direction, so Kao reacts rather than aims.',
-  listening: 'Right after a sound: eyes to the side and one ear twitch.',
-  curious: `A steady sound for more than ${CFG.steadyMs / 1000} s: head up and to one side, ears up.`,
-  happy: 'A pat on the head: a quick nod and two ear flicks.',
+  idle: 'Looks around slowly, blinks every 3 to 6 seconds and plays by itself every few seconds: chases a bug, peekaboo, stretches, hums to itself. Coming back to idle, it settles near the middle first.',
+  startled: 'A loud sound: the head jerks up and the ears flinch and snap back. One microphone can’t tell direction, so next Kao looks for it.',
+  listening: 'Looking for the sound: two or three glances from side to side, the eyes leading the head, an ear twitch at each stop.',
+  curious: `A steady sound for more than ${CFG.steadyMs / 1000} s: a look around for it, then head up and tilted where it stopped, ears up.`,
+  happy: 'A pat on the head: a quick nod and two ear flicks. More pats are the same petting session: no new nod, and they never add up to tired.',
   content: `Keep patting: the ears ease down to ${CFG.ears.content}° and the head leans into the hand.`,
-  sad: `No pat for ${CFG.sadMin / 60} hours: ears flat at ${CFG.ears.sad}°, head down. A pat brings it back.`,
-  lonely: `No touch, sound or knob input for ${CFG.lonelyMin} minutes: ears at ${CFG.ears.lonely}°. A pat brings it back.`,
-  tired: `${CFG.tiredReactions} reactions within ${CFG.tiredWindowMs / 60000} minutes. The servos rest for ${CFG.tiredRestMs / 60000} minute; a pat only changes the face.`,
+  sad: `No pat for ${CFG.sadMin / 60} hours while there were sounds around, so people were there: ears flat at ${CFG.ears.sad}°, head down. A pat brings it back.`,
+  lonely: `No touch, sound or knob input for ${CFG.lonelyMin} minutes: ears at ${CFG.ears.lonely}°. It plays by itself every few seconds: chases a bug, peekaboo, looks for someone. A pat brings it back; after ${CFG.napMin / 60} hours of being lonely it naps.`,
+  nap: `Lonely for ${CFG.napMin / 60} hours, ${(CFG.lonelyMin + CFG.napMin) / 60} hours without any input: it gave up waiting and dozed off. The screen dims and the servos rest, and it never turns sad while napping. A pat or a sound wakes it: a happy face, then hello (startled only if the sound was loud).`,
+  tired: `${CFG.tiredReactions} separate reactions (a petting session counts once) within ${CFG.tiredWindowMs / 60000} minutes. The servos rest for ${CFG.tiredRestMs / 60000} minute; a pat only changes the face.`,
   sleepy: `Night hours: the screen dims, the ears lower to ${CFG.ears.sleepy}° and the servos rest until morning. Move the clock past the night to wake it.`,
-  wake: 'Night hours are over: a start, then hello.',
+  wake: 'Night hours are over, or someone woke it from a nap: a happy face, then hello. Only a loud sound wakes it startled.',
   hello: 'At power-on and every morning: a wave and a look around.',
   showcase: 'The fixed demo routine, the 17.8 s choreography of the renders, on a loop. A pat or the Showcase button ends it; loud sounds are ignored, since the servos never stop.',
   manual: 'Servos driven directly, as on the bench.',
@@ -246,7 +249,7 @@ const RULES = [
   ['One big move at a time', `A move over ${CFG.bigDeg}° waits ${CFG.staggerMs} ms if another one just started, so two MG996R never draw their start current together.`],
   ['Deaf while moving', `The loud-sound trigger is muted while any servo moves and for ${CFG.micMuteAfterMs} ms after: the microphone sits next to the servos.`],
   ['Power-on order', `Ears, tilt, pan, ${CFG.attachGapMs} ms apart, then hello.`],
-  ['Moods over time', `Lonely after ${CFG.lonelyMin} min without any input, sad after ${CFG.sadMin / 60} h without a pat, tired after ${CFG.tiredReactions} reactions in ${CFG.tiredWindowMs / 60000} min.`],
+  ['Moods over time', `Lonely after ${CFG.lonelyMin} min without any input and napping after ${CFG.napMin / 60} h of being lonely, sad after ${CFG.sadMin / 60} h without a pat, tired after ${CFG.tiredReactions} reactions in ${CFG.tiredWindowMs / 60000} min.`],
   ['Night', 'From the clock module, in the hours set with the knob: sleepy face, the screen fades, the servos rest.'],
 ];
 $('#rules').innerHTML = RULES.map(([b, p]) => `<div><b>${b}</b><p>${p}</p></div>`).join('');
@@ -268,7 +271,7 @@ function panel(o) {
   set('mic', 'text', o.micMuted ? 'muted' : 'listening');
   const m = document.getElementById('mic'); m.className = o.micMuted ? 'muted' : '';
   set('att', 'text', o.anyMoving ? 'Servos moving' : 'Servos still');
-  set('timers', 'text', o.power ? `No input for ${Math.max(0, Math.floor(o.quietMin))} min (lonely at ${CFG.lonelyMin}) · no pat for ${Math.max(0, Math.floor(o.unpattedMin))} min (sad at ${CFG.sadMin})` : '');
+  set('timers', 'text', o.power ? `No input for ${Math.max(0, Math.floor(o.quietMin))} min (lonely at ${CFG.lonelyMin}, naps at ${CFG.lonelyMin + CFG.napMin}) · no pat for ${Math.max(0, Math.floor(o.unpattedMin))} min (sad at ${CFG.sadMin})` : '');
   if (o.event) { eventText = o.event; eventUntil = performance.now() + 3500; }
   set('event', 'text', performance.now() < eventUntil ? eventText : '');
   const fk = o.power ? (o.faceKey === 'blink' ? 'idle' : o.faceKey) : null;
