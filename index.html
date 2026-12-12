@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kao simulator</title>
 <meta name="description" content="An interactive simulator of Kao, a cat-head desk robot whose face is kaomoji text on a small screen. Pat its head, make a loud or steady sound, run the clock into the night or start the showcase, and watch the 3D model turn, nod and move its ears while the face changes. A live readout shows servo angles, the microphone state and the behavior rules, like a firmware state machine you can play with.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%224%22 fill=%22%237A4FD0%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap">
@@ -286,7 +287,8 @@ $('#power').querySelector('small').id = 'power-sm';
 const patBtn = $('#pat');
 const patOn = (e) => { e.preventDefault?.(); inp.pat = patTap = true; patBtn.classList.add('held'); };
 const patOff = () => { inp.pat = false; patBtn.classList.remove('held'); };
-patBtn.addEventListener('pointerdown', (e) => { patBtn.setPointerCapture?.(e.pointerId); patOn(e); });
+const capture = (node, e) => { try { node.setPointerCapture(e.pointerId); } catch (err) {} };   // throws if the pointer is already gone: the pat still counts
+patBtn.addEventListener('pointerdown', (e) => { patOn(e); capture(patBtn, e); });
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) patBtn.addEventListener(ev, patOff);
 patBtn.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) patOn(e); });
 patBtn.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') patOff(); });
@@ -403,8 +405,8 @@ async function init3d() {
   el.addEventListener('pointerdown', (e) => {
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); drag = null; patOff(); return; }
-    if (hitHead(e)) { drag = { pat: true }; inp.pat = patTap = true; el.setPointerCapture(e.pointerId); return; }
-    drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); el.classList.add('dragging');
+    if (hitHead(e)) { drag = { pat: true }; inp.pat = patTap = true; capture(el, e); return; }
+    drag = { x: e.clientX, y: e.clientY }; capture(el, e); el.classList.add('dragging');
   });
   el.addEventListener('pointermove', (e) => {
     if (!pts.has(e.pointerId)) return;
